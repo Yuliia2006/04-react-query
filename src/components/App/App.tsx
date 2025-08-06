@@ -6,47 +6,68 @@ import MovieModal from '../MovieModal/MovieModal';
 import Loader from '../Loader/Loader';
 import ErrorMessage from '../ErrorMessage/ErrorMessage';
 import type { Movie } from '../../types/movie';
-import { searchMovies } from '../../services/movieService';
+import { useMovies } from '../../hooks/useMovies';
+import ReactPaginate from 'react-paginate';
+import styles from './App.module.css';
 
 
 export default function App() {
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
-  const handleSearch = async (query: string) => {
-    setLoading(true);
-    setError(false);
-    setMovies([]);
+  const { data,
+    isLoading,
+    isError,
+    isFetched, } = useMovies (searchQuery, currentPage);
 
-    try {
-      const results = await searchMovies(query);
-
-      if (results.length === 0) {
-        toast('No movies found for your request.');
-      }
-
-      setMovies(results);
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
+  const handleSearch = (query: string) => {
+    if (!query.trim()) {
+      toast.error('Please enter a search query');
+      return;
     }
+    setSearchQuery(query);
+    setCurrentPage(1);
+    setSelectedMovie(null);
+  };
+  
+   const handlePageChange = ({ selected }: { selected: number }) => {
+    setCurrentPage(selected + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  return (
+  const movies = data?.results ?? [];
+  const totalPages = data?.total_pages ?? 0;
+
+  if (isFetched && movies.length === 0 && !isLoading && !isError) {
+    toast('No movies found for your request.');
+  }
+
+   return (
     <>
       <Toaster />
       <SearchBar onSubmit={handleSearch} />
-      {loading && <Loader/>}
-      {error && <ErrorMessage />}
-      {movies.length > 0 && !loading && !error && (
+      {isLoading && <Loader/>}
+      {isError && <ErrorMessage />}
+       {movies.length > 0 && !isLoading && !isError && (
+         <>
         <MovieGrid movies={movies} onSelect={setSelectedMovie} />
+        <ReactPaginate
+	pageCount={totalPages}
+	pageRangeDisplayed={5}
+	marginPagesDisplayed={1}
+	onPageChange={handlePageChange}
+	forcePage={currentPage - 1}
+	containerClassName={styles.pagination}
+	activeClassName={styles.active}
+	nextLabel="→"
+	previousLabel="←"
+/>
+        </>
       )}
       {selectedMovie && (
         <MovieModal movie={selectedMovie} onClose={() => setSelectedMovie(null)} />
       )}
-    </>
-  );
+      </>
+     );
 }
